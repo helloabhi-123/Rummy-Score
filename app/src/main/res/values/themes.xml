@@ -1,0 +1,12 @@
+<resources>
+    <style name="Theme.RummyScore.Base" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#101A17</item>
+        <item name="android:navigationBarColor">#101A17</item>
+        <item name="android:windowBackground">@drawable/rummyscore_launch_background</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:colorAccent">#E5B85C</item>
+    </style>
+    <style name="Theme.RummyScore" parent="Theme.RummyScore.Base" />
+</resources>

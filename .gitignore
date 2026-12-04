@@ -1,0 +1,21 @@
+.gradle/
+.kotlin/
+.idea/
+.vscode/
+**/build/
+**/bin/
+app/release/
+local.properties
+*.iml
+*.jks
+*.keystore
+keystore.properties
+.tools/
+hs_err_pid*.log
+replay_pid*.log
+*.apk
+*.aab
+# Local Android databases copied for diagnosis
+*.db
+*.db-wal
+*.db-shm
