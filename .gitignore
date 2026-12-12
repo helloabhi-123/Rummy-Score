@@ -19,3 +19,8 @@ replay_pid*.log
 *.db
 *.db-wal
 *.db-shm
+server/var/
+server/node_modules/
+.env
+.env.*
+!.env.example

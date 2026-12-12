@@ -63,6 +63,8 @@ class RoomGameRepository(private val db: RummyScoreDatabase) : GameRepository {
             val roundId = UUID.randomUUID().toString()
             dao.insertRound(RoundEntity(roundId, gameId, game.rounds.size + 1, winnerId))
             dao.insertScores(scores.map { ScoreEntity(roundId, it.key, it.value) })
+            val updated = game.copy(rounds = game.rounds + Round(expectedRoundNumber, scores, winnerId))
+            if (ScoringEngine.automaticallyComplete(updated)) dao.setCompleted(gameId, true)
         }
     }
     override suspend fun changeRound(game: Game, number: Int, replacement: Round?) {
@@ -85,6 +87,8 @@ class RoomGameRepository(private val db: RummyScoreDatabase) : GameRepository {
                 dao.deleteScores(target.id)
                 dao.insertScores(replacement.scores.map { (playerId, points) -> ScoreEntity(target.id, playerId, points) })
             }
+            val updated = current.copy(rounds = proposed.mapIndexed { index, round -> round.copy(number = index + 1) })
+            if (ScoringEngine.automaticallyComplete(updated)) dao.setCompleted(game.id, true)
         }
     }
     override suspend fun removePlayer(gameId: String, playerId: String) {
@@ -96,7 +100,16 @@ class RoomGameRepository(private val db: RummyScoreDatabase) : GameRepository {
             dao.removePlayer(gameId, playerId)
         }
     }
-    override suspend fun setCompleted(gameId: String, completed: Boolean) { dao.setCompleted(gameId, completed) }
+    override suspend fun setCompleted(gameId: String, completed: Boolean) {
+        db.withTransaction {
+            val game = requireNotNull(dao.find(gameId)) { "Game not found." }.toDomain()
+            if (completed) {
+                require(game.rounds.isNotEmpty()) { "Save a round before finishing." }
+                require(ScoringEngine.leaders(game).isNotEmpty()) { "No eligible player can win this game." }
+            }
+            dao.setCompleted(gameId, completed)
+        }
+    }
     override suspend fun delete(gameId: String) { dao.delete(gameId) }
     override suspend fun clear() { dao.clear() }
 }

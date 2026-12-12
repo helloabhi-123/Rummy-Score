@@ -18,6 +18,20 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class GameRepositoryTest {
+    @Test fun finalPoolRoundCompletesAtomicallyAndReopenAllowsCorrection() = runBlocking {
+        withRepository { _,repository ->
+            val id=repository.create("Automatic pool",GameFormat.POOL_101,listOf("A","B"),150)
+            val players=repository.observeGame(id).first()!!.players
+            repository.addRound(id,mapOf(players[0].id to 0,players[1].id to 101),players[0].id,1)
+            val finished=repository.observeGame(id).first()!!
+            assertTrue(finished.completed)
+            assertEquals(players[0].id,ScoringEngine.leaders(finished).single().player.id)
+            repository.setCompleted(id,false)
+            val reopened=repository.observeGame(id).first()!!
+            repository.changeRound(reopened,1,reopened.rounds.single().copy(scores=mapOf(players[0].id to 0,players[1].id to 20)))
+            assertFalse(repository.observeGame(id).first()!!.completed)
+        }
+    }
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @get:Rule

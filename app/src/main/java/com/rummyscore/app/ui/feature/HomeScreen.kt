@@ -20,24 +20,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.rummyscore.app.AppUiState
 import com.rummyscore.app.ui.components.*
 import com.rummyscore.app.ui.theme.Gold
 
-@Composable fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
+@Composable fun ScreenColumn(spacing: Dp = 22.dp, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 900.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(22.dp), content = content)
+        Column(Modifier.widthIn(max = 900.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(spacing), content = content)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun HomeScreen(state: AppUiState, onCreate: () -> Unit, onGame: (String) -> Unit, onHistory: () -> Unit) {
+@Composable fun HomeScreen(state: AppUiState, onCreate: () -> Unit, onGame: (String) -> Unit, onHistory: () -> Unit, onOnline: () -> Unit = {}, onPractice: () -> Unit = {}) {
     ScreenColumn {
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Eyebrow("Your table. Your rules.")
             Text("Every point\ntells a story.", style = MaterialTheme.typography.displaySmall)
-            Muted("Less counting. More time at the table.")
+            Muted("Play solo offline with 1,000 free starting demo coins, or join friends in a private room.")
+        }
+        Button(onPractice, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Play against computer") }
+        OutlinedButton(onOnline, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+            Text("Play cards online · Private room")
         }
         Surface(shape = RoundedCornerShape(28.dp), color = Color(0xFF173D2C)) {
             Column(Modifier.background(Brush.linearGradient(listOf(Color(0xFF28543C), Color(0xFF112B21)))).padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -66,7 +71,7 @@ import com.rummyscore.app.ui.theme.Gold
         else state.games.take(3).forEach { game -> GameHistoryCard(game, { onGame(game.id) }) }
         Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.CloudOff, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(8.dp)); Muted("Always offline. Always at your table.")
+            Spacer(Modifier.width(8.dp)); Muted("Your scorekeeper works offline.")
         }
         Spacer(Modifier.height(8.dp))
     }

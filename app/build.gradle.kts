@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.net.URI
 
 plugins {
     alias(libs.plugins.android.application)
@@ -28,8 +29,11 @@ android {
         applicationId = "com.rummyscore.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 13
+        versionName = "1.3.0-preview.6"
+        val onlineServer = providers.gradleProperty("rummyServerUrl").orElse("").get()
+        require(onlineServer.isEmpty() || URI(onlineServer).let { it.scheme == "https" && it.host != null && it.userInfo == null && it.query == null && it.fragment == null && it.path in listOf("", "/") }) { "rummyServerUrl must be a trusted HTTPS server origin" }
+        buildConfigField("String", "ONLINE_SERVER_URL", "\"${onlineServer.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     if (hasOwnerSigning) {

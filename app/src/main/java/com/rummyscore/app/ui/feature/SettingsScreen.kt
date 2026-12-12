@@ -78,7 +78,8 @@ import com.rummyscore.domain.GamePreferences
             Muted("Play Smart. Track Every Point.")
             Text("Created by Abhishek Vishwakarma", style = MaterialTheme.typography.titleSmall)
             Muted("Version ${BuildConfig.VERSION_NAME}")
-            Muted("An offline Rummy scoreboard for 2–6 players. Track rounds, totals and game history, and export or restore your games. Your scores stay on your device unless you choose to share or export them.")
+            Muted("Online privacy: seated players see your table name and public moves. Only you receive your hand, but the service operator can access the server database that runs the game. Guest sessions last 7 days. Rooms expire after 24 hours without activity; server records are deleted after 30 days without activity. Private backups may retain older records until the operator deletes them. Clearing game history deletes local scoreboards only.")
+            Muted("Keep offline scoreboards for 2–6 players on this device, with game history and backup export. Play private online Points rooms through the game service. Online play sends your table name and moves to that service; local scorekeeper games are not uploaded.")
         }
     }
     if (clear) ConfirmationDialog("Clear all game history?", "All completed and unfinished games will be permanently deleted. Your theme preference will stay unchanged.", "Clear history", { clear = false }) { clear = false; onClear() }

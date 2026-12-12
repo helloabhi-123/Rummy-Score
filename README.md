@@ -2,7 +2,23 @@
 
 Native Android Rummy scoreboard with a green-and-gold Compose design, local Room storage and light/dark/system themes.
 
+The current gameplay Preview is **1.3.0-preview.6** (versionCode 13). Use
+**Change game** from the practice table to return to practice, play with friends, or
+open the scorekeeper. Practice results adapt to portrait and landscape. The center
+cards have larger ranks and suits for easier reading. Drag cards
+sideways to arrange your hand. In Points Rummy, drag a pile card into your hand,
+or drag a hand card to the open pile or **Show hand**. Tap the cards you want to
+combine, then tap **Group** at the lower right. Group labels show points and the
+table shows the penalty for your current arrangement.
+See the [implementation, verification and APK report](docs/premium-gameplay-report.md)
+for screenshots and remaining real-device/production-release checks.
+
+The `feature/online-rummy` development branch adds playable Classic Rummy and 13-card Points Rummy for 2–6 players through private rooms. It includes an authenticated Node/SQLite game server and Android lobby/table screens. See [online rules, setup, protocol and limits](docs/online-rummy.md). Online play needs a running server; no public hosting is configured. Existing offline scorekeeper games are not uploaded.
+
 ## Open and preview
+
+Online operations: [staging deployment and backup/restore](docs/online-deployment.md),
+[online privacy and retention](docs/online-privacy.md).
 
 1. Install Android Studio and Android SDK Platform 35. Use JDK 17 for Gradle.
 2. Open this repository's root directory and allow Gradle sync to finish.

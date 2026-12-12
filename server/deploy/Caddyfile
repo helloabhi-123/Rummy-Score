@@ -1,0 +1,16 @@
+# Replace example.invalid and email before installation. Caddy is the public edge.
+{
+    email admin@example.invalid
+}
+games.example.invalid {
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options nosniff
+        -Server
+    }
+    reverse_proxy 127.0.0.1:8080 {
+        # Overwrite, never append/trust the caller's identity header.
+        header_up X-Rummy-Client-IP {remote_host}
+    }
+    # Access logs intentionally disabled: room codes and IPs are private.
+}

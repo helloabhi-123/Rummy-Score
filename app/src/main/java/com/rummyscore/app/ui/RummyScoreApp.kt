@@ -4,6 +4,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import com.rummyscore.app.R
+import com.rummyscore.app.online.OnlineScreen
+import com.rummyscore.app.online.OnlineViewModel
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -26,10 +28,11 @@ import com.rummyscore.domain.ThemeMode
 import com.rummyscore.domain.Round
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun RummyScoreApp(model: RummyScoreViewModel) {
+@Composable fun RummyScoreApp(model: RummyScoreViewModel, onlineModel: OnlineViewModel) {
     val state by model.uiState.collectAsStateWithLifecycle()
     val theme by model.theme.collectAsStateWithLifecycle()
     val preferences by model.gamePreferences.collectAsStateWithLifecycle()
+    val onlineState by onlineModel.state.collectAsStateWithLifecycle()
     val view = LocalView.current
     val toolbarHeight = 64.dp * LocalDensity.current.fontScale.coerceIn(1f, 2f)
     val dark = theme == ThemeMode.DARK || (theme == ThemeMode.SYSTEM && isSystemInDarkTheme())
@@ -43,9 +46,13 @@ import com.rummyscore.domain.Round
     }
     RummyScoreTheme(dark) {
         val nav = rememberNavController()
+        LaunchedEffect(onlineState.invitationId) {
+            if(onlineState.invitation!=null) nav.navigate("online") { launchSingleTop=true }
+        }
         val entry by nav.currentBackStackEntryAsState()
         val route = entry?.destination?.route ?: "home"
         val mainPage = route in listOf("home", "history", "settings")
+        val playing = route == "practice" || (route == "online" && onlineState.room?.game != null)
         val selectedId = entry?.arguments?.getString("id")
         LaunchedEffect(selectedId) { model.selectGame(selectedId) }
         val snackbar = remember { SnackbarHostState() }
@@ -53,6 +60,7 @@ import com.rummyscore.domain.Round
         Scaffold(containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
+                if (!playing) {
                 TopAppBar(expandedHeight = toolbarHeight, title = {
                     Text("RummyScore", modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge)
                 }, navigationIcon = {
@@ -61,6 +69,7 @@ import com.rummyscore.domain.Round
                         Modifier.padding(start = 8.dp, end = 8.dp).size(40.dp))
                 },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+                }
             },
             bottomBar = {
                 if (mainPage) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
@@ -81,7 +90,15 @@ import com.rummyscore.domain.Round
                         }
                     }
                 NavHost(nav, startDestination = "home", modifier = Modifier.weight(1f)) {
-                    composable("home") { HomeScreen(state, onCreate = { nav.navigate("create") }, onGame = { nav.navigate("game/$it") }, onHistory = { nav.navigate("history") }) }
+                    composable("home") { HomeScreen(state, onCreate = { nav.navigate("create") }, onGame = { nav.navigate("game/$it") }, onHistory = { nav.navigate("history") }, onOnline = { nav.navigate("online") }, onPractice = { nav.navigate("practice") }) }
+                    composable("practice") {
+                        com.rummyscore.app.practice.PracticeScreen(
+                            onBack = { nav.popBackStack() },
+                            onOnline = { nav.navigate("online") { popUpTo("home") } },
+                            onScorekeeper = { nav.navigate("create") { popUpTo("home") } },
+                        )
+                    }
+                    composable("online") { OnlineScreen(onlineModel, onBack = { nav.popBackStack() }) }
                     composable("create") { CreateGameScreen(state.busy, preferences) { name, format, names, cap, limit -> model.create(name, format, names, cap, limit) { id -> nav.navigate("game/$id") { popUpTo("home") } } } }
                     composable("history") { HistoryScreen(state, { nav.navigate("game/$it") }, model::delete) }
                     composable("settings") { SettingsScreen(theme, state.busy, model::setTheme, model::clear, preferences, model::setGamePreferences) { ImportGameButton(model, state.busy) } }
@@ -91,6 +108,8 @@ import com.rummyscore.domain.Round
                         when {
                             state.loading || state.gameLoading -> CircularProgressIndicator(Modifier.padding(24.dp))
                             game != null -> GameScreen(game, state.busy, onRound = { nav.navigate("round/${game.id}") }, onComplete = { model.complete(game.id, it) }, onRemovePlayer = { model.removePlayer(game.id, it) },
+                                onDashboard = { nav.popBackStack("home", false) },
+                                onPlayAgain = { model.create(game.name, game.format, game.players.map { it.name }, game.maxScore, game.customPoolLimit) { id -> nav.navigate("game/$id") { popUpTo("home") } } },
                                 onEditRound = { nav.navigate("edit/${game.id}/$it") },
                                 onDeleteRound = { snapshot, number -> model.changeRound(snapshot, number, null) },
                                 export = { ExportGameButton(model, game, state.busy) })

@@ -25,6 +25,16 @@ data class GameSummary(
 data class Standing(val player: Player, val total: Int, val eliminatedRound: Int?)
 
 object ScoringEngine {
+    fun leaders(game: Game): List<Standing> {
+        val eligible = standings(game).filter { it.eliminatedRound == null }
+        val lowest = eligible.minOfOrNull { it.total } ?: return emptyList()
+        return eligible.filter { it.total == lowest }
+    }
+
+    fun automaticallyComplete(game: Game): Boolean =
+        game.poolLimit != null && game.rounds.isNotEmpty() &&
+            standings(game).count { it.eliminatedRound == null } == 1
+
     fun standings(game: Game): List<Standing> {
         val rounds = game.rounds.sortedBy { it.number }
         return game.players.map { player ->

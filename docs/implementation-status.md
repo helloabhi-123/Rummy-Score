@@ -1,5 +1,63 @@
 # Implementation status
 
+## Editable player profiles on 2026-12-07
+
+Online players can change their display name and choose the bundled RummyScore
+logo, King, Queen or initials. The authenticated profile endpoint persists the
+choice, updates current rooms and notifies other players. Schema 3 upgrades old
+databases in place; a private local backup was taken before upgrading the test
+server. Arbitrary image URLs and uploads are not accepted by this preset picker.
+Profile, Rules, Back and Rooms have explicit destinations; room navigation keeps
+the player's seat after confirmation. Sorting labels describe the next sort,
+and grouping controls scroll within the footer on narrower displays.
+
+## Full-screen gameplay table verified on 2026-12-07
+
+The updated debug APK builds and installs. The landscape wood-and-felt table
+shows all six seats, real card artwork and the player's name above the hand.
+Local emulator checks passed for room approval/readiness/start, five scripted
+peer turns, Android draw/group/discard, final result, Rules, Sort, room navigation
+and returning to portrait home. Current server tests (34) and JVM tests (25)
+passed; debug lint has zero errors and nine warnings. See
+[the verification record](online-verification.md) and
+[the six-player screenshot](screenshots/online-table.png).
+The updated isolated Android package also passed 17 regular device tests and the
+separate offline-restart test in both prepare and verify processes (18 distinct
+device tests). The debug APK is ready for local testing; public hosting and an
+owner-signed multiplayer release remain outside this local verification.
+
+## Steps 11–14 on 2026-12-05
+
+Recovery/timers and staging security/operations are implemented on the local online
+branch. Added request/session/long-poll limits with bounded maps, explicit loopback
+proxy trust, 30-day inactive-record cleanup, database/scheduler health reporting,
+privacy disclosure, verified WAL backup/restore, Linux service/Caddy/backup-timer
+templates and a six-client staging smoke script.
+
+Current verification: **34 server tests, 24 JVM tests and 17 emulator tests passed**.
+Final Android build/lint passed: **0 lint errors, 9 warnings**. A real emulator
+recovered an unacknowledged room creation after force-stop without duplicating its
+room; the six scripted clients completed 12 turns and a result. See the exact
+scope/evidence in [online verification](online-verification.md).
+
+Step 13 is prepared for deployment, not hosted. Step 14's local checks are complete;
+six real phones, public HTTPS, deployed Linux units/timer, off-host backup rotation,
+monitoring alerts and real-network acceptance remain. See [deployment runbook](online-deployment.md)
+and [privacy/retention notice](online-privacy.md). No new signed public release or
+GitHub push has been performed.
+
+## Earlier steps 1–10 prototype verification on 2026-12-05
+
+Development work for steps 1–10 is on `feature/online-rummy`, version **1.2.0-dev/code 3**. See `docs/online-rummy.md` for the exact 13-card single-round Points house rules, server schema, API, Android screens, local setup and remaining deployment/security work. This is not a publicly hosted multiplayer release.
+
+Implemented a Node 24/SQLite authoritative server with private guest sessions, six-seat rooms, creator approval/readiness/closure, validated card actions, private player views, idempotency receipts and durable state/results. Android adds encrypted private session storage, room creation/join/resume, lobby management, sortable/groupable cards, draw/discard/declaration/drop controls and results. Existing Room scorekeeper schema/data were not migrated or uploaded. The app now requests INTERNET for the separate online mode; local scorekeeping remains offline.
+
+Verification: **13 server/engine tests passed**, including six simulated clients and database restart/recovery. Android debug/instrumentation packaging and **20 existing JVM tests** passed. Debug lint: **0 errors, 9 warnings**. The existing isolated scorekeeper UI suite passed **OK (9 tests), 139.569 seconds**. The final card-readability/accessibility debug build and lint passed in **2 minutes 21 seconds**.
+
+The Android client completed a local two-player round with a scripted API peer: create/approve/ready/start, 13→14→13 cards, grouping, discard and a 0/40 result after the peer dropped. After server restart and final APK reinstall, its encrypted session restored the same identity, room, private hand and result. Return-to-menu retained the saved code; creation and confirmed closure of a fresh lobby returned to the room menu. Initial OS-level emulator ANRs required dismissal/restart; these were not app crash reports. Original display size/density were restored (1280 × 2856, 480 dpi). Six physical phones, real internet play and a deployed HTTPS service have not been tested.
+
+This work has not been pushed or published. The stable owner-signed 1.1.0 APK is a different artifact; the new debug APK requires the development server and cannot replace an owner-signed installation with a different certificate. Step 11–15 recovery policy, production hardening, hosting and release acceptance remain.
+
 ## Owner-signed artifact verified on 2026-12-04
 
 The owner created the private keystore locally and built `app/release/app-release.apk` through Android Studio. `apksigner verify --verbose --print-certs` passed with one RSA-2048 signer using APK Signature Scheme v2. Certificate SHA-256: `f05eca5123186629623a9081f11cfafcc92c797936a2782555329519e2966c96`. `zipalign -c -P 16 4` passed. Package/version are `com.rummyscore.app`, 1.0.0/code 1, minimum SDK 26, target SDK 35, without a debuggable marker.

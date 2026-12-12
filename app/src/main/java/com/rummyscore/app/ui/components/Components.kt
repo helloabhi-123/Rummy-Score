@@ -20,8 +20,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.rummyscore.app.ui.theme.PlayerColors
 import com.rummyscore.domain.*
-import java.text.SimpleDateFormat
-import java.util.*
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private val historyDateFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy")
 
 @Composable fun Eyebrow(text: String) { Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
 @Composable fun Muted(text: String) { Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -52,7 +55,10 @@ import java.util.*
 }
 @Composable fun GameHistoryCard(game: GameSummary, onClick: () -> Unit, onDelete: (() -> Unit)? = null) {
     val locale = LocalConfiguration.current.locales[0]
-    val date = remember(game.createdAt, locale) { SimpleDateFormat("dd MMM yyyy", locale).format(Date(game.createdAt)) }
+    val zone = ZoneId.systemDefault()
+    val date = remember(game.createdAt, locale, zone) {
+        historyDateFormatter.withLocale(locale).format(Instant.ofEpochMilli(game.createdAt).atZone(zone))
+    }
     Card(onClick, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

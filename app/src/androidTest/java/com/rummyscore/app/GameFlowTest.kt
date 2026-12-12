@@ -32,6 +32,26 @@ class GameFlowTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private lateinit var app: RummyScoreApplication
 
+    private fun openRoundReview() {
+        val button=compose.onNodeWithText("Review & save round")
+        button.performScrollTo()
+        var previous: androidx.compose.ui.geometry.Rect?=null
+        var settledAt=SystemClock.uptimeMillis()
+        compose.waitUntil(10000) {
+            val bounds=button.fetchSemanticsNode().boundsInRoot
+            if(bounds!=previous) {
+                previous=bounds
+                settledAt=SystemClock.uptimeMillis()
+            }
+            SystemClock.uptimeMillis()-settledAt>=250
+        }
+        button.assertIsEnabled().performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText("Save round",substring=false)
+                .fetchSemanticsNodes(atLeastOneRootRequired=false).isNotEmpty()
+        }
+    }
+
     @Before fun seedIsolatedSampleGame() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         check(context.packageName.endsWith(".benchmark")) { "UI tests require the isolated benchmark application." }
@@ -40,6 +60,18 @@ class GameFlowTest {
         app.games.create("Sample six-player game", GameFormat.POINTS, listOf("Asha", "Dev", "Mira", "Rohan", "Neha", "Arjun"), 80)
         app.settings.setTheme(ThemeMode.DARK)
         app.settings.setGamePreferences(GamePreferences())
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            compose.activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        // A cold emulator can resume the activity before its Compose root is attached.
+        instrumentation.waitForIdleSync()
+        if (compose.onAllNodes(isRoot()).fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()) {
+            compose.activityRule.scenario.recreate()
+        }
+        compose.waitUntil(15000) {
+            compose.onAllNodes(isRoot()).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
     }
 
     @After fun clearOnlyIsolatedTestData() = runBlocking {
@@ -57,11 +89,15 @@ class GameFlowTest {
         compose.waitUntil(10000) { fields.fetchSemanticsNodes().size == 5 }
         for (index in 0..4) fields[index].performScrollTo().performTextInput("20")
         fields[4].performImeAction()
-        compose.onNodeWithText("Review & save round").performScrollTo().performClick()
+        openRoundReview()
         compose.onNodeWithText("Save round", substring = false).performClick()
         compose.waitUntil(10000) {
             runBlocking { app.games.games.first().single().roundCount == 1 }
         }
+        compose.onNodeWithText("Rummy score table").performScrollTo().assertExists()
+        compose.onNodeWithText("R1").assertExists()
+        compose.onNodeWithContentDescription("Asha, round 1, 0 points").assertExists()
+        compose.onNodeWithContentDescription("Asha, total 0 points").assertExists()
         compose.onNodeWithText("Add round 2").performScrollTo().assertExists()
     }
 
@@ -95,6 +131,20 @@ class GameFlowTest {
         }
         compose.onNodeWithText("History", useUnmergedTree = true).performClick()
         compose.waitForIdle()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val display = compose.activity.resources.displayMetrics
+        fun scroll(up: Boolean) {
+            val start = (display.heightPixels * if (up) 0.75 else 0.35).toInt()
+            val end = (display.heightPixels * if (up) 0.35 else 0.75).toInt()
+            val command = "input swipe ${display.widthPixels / 2} $start ${display.widthPixels / 2} $end 600"
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                instrumentation.uiAutomation.executeShellCommand(command)
+            ).use { it.readBytes() }
+            compose.waitForIdle()
+        }
+        // Warm the list, then measure real-time gestures in both directions.
+        scroll(true)
+        scroll(false)
         val frames = Collections.synchronizedList(mutableListOf<Double>())
         val handlerThread = HandlerThread("sample-frame-metrics").apply { start() }
         val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
@@ -102,10 +152,7 @@ class GameFlowTest {
         }
         compose.activityRule.scenario.onActivity { it.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper)) }
         try {
-            repeat(10) {
-                compose.onRoot().performTouchInput { swipeUp() }
-                compose.waitForIdle()
-            }
+            repeat(10) { scroll(it % 2 == 0) }
         } finally {
             compose.activityRule.scenario.onActivity { it.window.removeOnFrameMetricsAvailableListener(listener) }
             handlerThread.quitSafely()
@@ -116,6 +163,7 @@ class GameFlowTest {
         val sortedSaves = saveMs.sorted()
         val sortedFrames = synchronized(frames) { frames.toList().sorted() }
         val frameMedian = sortedFrames.getOrNull(sortedFrames.size / 2)
+        assertTrue("Too few rendered frames to assess scrolling: ${sortedFrames.size}", sortedFrames.size >= 30)
         InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
             putString("stream", "\\nSAMPLE_METRICS non-debuggable unminified functional-test build; 6 players; 23 rounds; 101 games; save samples=20; save median ms=${sortedSaves[10]}; save max ms=${sortedSaves.last()}; total PSS KiB=${memory.totalPss}; scroll frames=${sortedFrames.size}; frame median ms=$frameMedian\\n")
         })
@@ -187,12 +235,14 @@ class GameFlowTest {
         compose.onNodeWithText("Edit round 1", substring = false).performClick()
         compose.onNode(hasSetTextAction() and isEnabled()).performScrollTo().performTextReplacement("35")
         compose.onNode(hasSetTextAction() and isEnabled()).performImeAction()
-        compose.onNodeWithText("Review & save round").performScrollTo().performClick()
+        openRoundReview()
         compose.onNodeWithText("Save round", substring = false).performClick()
         compose.waitUntil(10000) { runBlocking { app.games.observeGame(id).first()!!.rounds.single().scores.values.contains(35) } }
         compose.onNodeWithText("Finish game").performScrollTo().performClick()
         compose.onNode(hasText("Finish game") and hasAnyAncestor(isDialog())).performClick()
         compose.waitUntil(10000) { runBlocking { app.games.observeGame(id).first()!!.completed } }
+        compose.onNodeWithText("Game completed",substring=false).assertExists()
+        compose.onNodeWithText("Close Popup").performScrollTo().performClick()
         compose.onNodeWithText("Manage saved rounds").assertDoesNotExist()
         compose.onNodeWithText("Reopen game").performScrollTo().performClick()
         compose.onNodeWithText("Reopen", substring = false).performClick()
@@ -221,7 +271,7 @@ class GameFlowTest {
             compose.onAllNodes(isSelectable()).onFirst().performScrollTo().performClick()
             compose.onNode(hasSetTextAction() and isEnabled()).performScrollTo().performTextInput("15")
             compose.onNode(hasSetTextAction() and isEnabled()).performImeAction()
-            compose.onNodeWithText("Review & save round").performScrollTo().performClick()
+            openRoundReview()
             compose.onNodeWithText("Save round", substring = false).performClick()
             compose.waitUntil(10000) { runBlocking { app.games.observeGame(id).first()!!.rounds.size == 2 } }
             val saved = runBlocking { app.games.observeGame(id).first()!! }

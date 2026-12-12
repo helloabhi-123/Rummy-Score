@@ -1,6 +1,6 @@
 # RummyScore owner-signed release
 
-Current source version: 1.1.0 (code 2). Package: `com.rummyscore.app`. Rebuild with the original owner key for an update. Step 6 remains pending until this version's owner-signed APK is verified and tested. An unsigned build is not a distributable APK.
+Stable version: 1.1.0 (code 2). The online development branch is 1.2.0-dev (code 3) and requires a configured game service before online play can be distributed. Package: `com.rummyscore.app`. Rebuild with the original owner key for an update. Verify and test the exact owner-signed artifact for each version before distribution. An unsigned build is not a distributable APK.
 
 ## First release key in Android Studio
 

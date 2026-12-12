@@ -1,0 +1,29 @@
+[Unit]
+Description=RummyScore private game service
+After=network.target
+
+[Service]
+Type=simple
+User=rummyscore
+Group=rummyscore
+WorkingDirectory=/opt/rummyscore/server
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
+Environment=RUMMY_DATABASE=/var/lib/rummyscore/rummy.db
+Environment=RUMMY_TRUST_LOOPBACK_PROXY=true
+ExecStart=/usr/bin/node /opt/rummyscore/server/src/server.mjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=35
+StateDirectory=rummyscore
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+MemoryMax=512M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

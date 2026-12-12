@@ -1,0 +1,16 @@
+[Unit]
+Description=Verified RummyScore SQLite backup
+After=rummyscore.service
+
+[Service]
+Type=oneshot
+User=rummyscore
+Group=rummyscore
+UMask=0077
+StateDirectory=rummyscore-backups
+StateDirectoryMode=0700
+ExecStart=/bin/sh -c '/usr/bin/node /opt/rummyscore/server/scripts/snapshot.mjs /var/lib/rummyscore/rummy.db /var/lib/rummyscore-backups/rummy-$(date -u +%%Y%%m%%dT%%H%%M%%S).db'
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/rummyscore /var/lib/rummyscore-backups
