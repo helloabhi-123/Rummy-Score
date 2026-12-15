@@ -115,11 +115,19 @@ class GameFlowTest {
     }
 
     @Test fun poolReentryShowsThirtyOneAndAddsPlayerToNextRound() {
+        verifyPoolReentry(GameFormat.POOL_101, 50)
+    }
+
+    @Test fun pool201ReentryShowsThirtyOneAndAddsPlayerToNextRound() {
+        verifyPoolReentry(GameFormat.POOL_201, 150)
+    }
+
+    private fun verifyPoolReentry(format: GameFormat, eliminatedPlayerScore: Int) {
         val id = runBlocking {
-            val id = app.games.create("Pool re-entry example", GameFormat.POOL_101, listOf("AAA", "BBB", "CCC"), 80)
+            val id = app.games.create("Pool re-entry example", format, listOf("AAA", "BBB", "CCC"), 150)
             val (a, b, c) = app.games.observeGame(id).first()!!.players.map { it.id }
             app.games.addRound(id, mapOf(a to 0, b to 30, c to 60), a, 1)
-            app.games.addRound(id, mapOf(a to 20, b to 0, c to 50), b, 2)
+            app.games.addRound(id, mapOf(a to 20, b to 0, c to eliminatedPlayerScore), b, 2)
             id
         }
         compose.waitUntil(10000) {

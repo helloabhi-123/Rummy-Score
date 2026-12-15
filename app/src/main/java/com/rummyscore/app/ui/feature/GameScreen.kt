@@ -133,11 +133,12 @@ import com.rummyscore.domain.*
             RummyScoreTable(game, standings, canRemove, busy, onReentryHistory = { reentryHistoryId = it }) { removingId = it }
         }
         val eliminated = standings.filter { it.eliminatedRound != null }
-        if (game.format == GameFormat.POOL_101 && eliminated.isNotEmpty() && (!game.completed || eligible == 1)) {
+        val poolLimit = game.poolLimit
+        if (poolLimit != null && eliminated.isNotEmpty() && (!game.completed || eligible == 1)) {
             Panel(Modifier.fillMaxWidth()) {
                 Text("Re-entry", style = MaterialTheme.typography.titleMedium)
                 if (reentryTotal == null) {
-                    Muted("Re-entry is unavailable because the starting score would reach the 101-point limit.")
+                    Muted("Re-entry is unavailable because the starting score would reach the $poolLimit-point limit.")
                 } else {
                     eliminated.forEach { standing ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

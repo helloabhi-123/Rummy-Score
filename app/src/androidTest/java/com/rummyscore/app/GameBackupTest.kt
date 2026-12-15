@@ -26,18 +26,36 @@ class GameBackupTest {
     )
 
     @Test fun poolReentrySurvivesBackupAndRestore() = runBlocking {
+        assertReentryBackupRoundTrip(GameFormat.POOL_101)
+    }
+
+    @Test fun pool201ReentrySurvivesBackupAndRestore() = runBlocking {
+        assertReentryBackupRoundTrip(GameFormat.POOL_201)
+    }
+
+    @Test fun customPoolReentrySurvivesBackupAndRestore() = runBlocking {
+        assertReentryBackupRoundTrip(GameFormat.CUSTOM, customLimit = 150)
+    }
+
+    private suspend fun assertReentryBackupRoundTrip(format: GameFormat, customLimit: Int? = null) {
+        val limit = checkNotNull(customLimit ?: format.poolLimit)
         val database = Room.inMemoryDatabaseBuilder(context, RummyScoreDatabase::class.java).build()
         try {
-            val game = sample().copy(format = GameFormat.POOL_101, customPoolLimit = null, completed = false,
+            val game = sample().copy(format = format, customPoolLimit = customLimit, completed = false, maxScore = limit,
                 rounds = listOf(
                     Round(1, mapOf("uuid-a" to 0, "uuid-b" to 30, "uuid-c" to 60), "uuid-a"),
-                    Round(2, mapOf("uuid-a" to 20, "uuid-b" to 0, "uuid-c" to 50), "uuid-b"),
-                    Round(3, mapOf("uuid-a" to 0, "uuid-b" to 5, "uuid-c" to 7), "uuid-a")
-                ), reentries = listOf(PoolReentry("uuid-c", afterRound = 2, startingTotal = 31)))
+                    Round(2, mapOf("uuid-a" to 20, "uuid-b" to 0, "uuid-c" to (limit - 60)), "uuid-b")
+                ))
             val repository = RoomGameRepository(database)
-            val decoded = GameBackup.decode(GameBackup.encode(game))
+            val originalId = repository.restoreGame(game)
+            val (a, b, c) = repository.observeGame(originalId).first()!!.players.map { it.id }
+            repository.reenterPlayer(originalId, c, 31)
+            repository.addRound(originalId, mapOf(a to 0, b to 5, c to 7), a, 3)
+            val original = repository.observeGame(originalId).first()!!
+            val decoded = GameBackup.decode(GameBackup.encode(original))
             val restored = repository.observeGame(repository.restoreGame(decoded)).first()!!
             val returned = restored.players.last().id
+            assertEquals(limit, restored.poolLimit)
             assertEquals(PoolReentry(returned, 2, 31), restored.reentries.single())
             val standing = ScoringEngine.standings(restored).single { it.player.id == returned }
             assertEquals(38, standing.total)

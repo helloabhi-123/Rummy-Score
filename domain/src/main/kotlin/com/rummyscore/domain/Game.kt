@@ -43,21 +43,22 @@ object ScoringEngine {
                 .thenByDescending { it.eliminatedRound ?: Int.MAX_VALUE }.thenBy { it.total })
 
     fun reentryStartingTotal(game: Game): Int? {
-        if (game.format != GameFormat.POOL_101) return null
+        val limit = game.poolLimit ?: return null
         val standings = standings(game)
         val active = standings.filter { it.eliminatedRound == null }
         if (game.completed && active.size != 1) return null
-        return nextPoolTotal(game, active)
+        return nextPoolTotal(limit, active)
     }
 
-    private fun nextPoolTotal(game: Game, active: List<Standing>): Int? {
+    private fun nextPoolTotal(limit: Int?, active: List<Standing>): Int? {
+        if (limit == null) return null
         val highest = active.maxOfOrNull { it.total } ?: return null
-        return (highest + 1).takeIf { it < requireNotNull(game.poolLimit) }
+        return (highest + 1).takeIf { it < limit }
     }
 
     fun validateHistory(game: Game, rounds: List<Round>) {
-        require(game.reentries.isEmpty() || game.format == GameFormat.POOL_101) {
-            "Re-entry is only available in Pool 101."
+        require(game.reentries.isEmpty() || game.poolLimit != null) {
+            "Re-entry requires a pool elimination limit."
         }
         val roundNumbers = rounds.map { it.number }.toSet()
         require(game.reentries.all { it.afterRound in roundNumbers }) {
@@ -91,7 +92,7 @@ object ScoringEngine {
                 val standing = standings[entry.playerId]
                 if (validate) {
                     val active = standings.values.filter { it.eliminatedRound == null }
-                    require(standing?.eliminatedRound != null && entry.startingTotal == nextPoolTotal(game, active)) {
+                    require(standing?.eliminatedRound != null && entry.startingTotal == nextPoolTotal(limit, active)) {
                         "This change conflicts with a saved re-entry after round ${round.number}."
                     }
                 }
