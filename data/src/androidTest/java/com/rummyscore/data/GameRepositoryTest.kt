@@ -18,6 +18,29 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class GameRepositoryTest {
+    @Test fun poolReentryResumesAnAutomaticallyCompletedGame() = runBlocking {
+        withRepository { _, repository ->
+            val id = repository.create("Re-entry", GameFormat.POOL_101, listOf("A", "B", "C"), 150)
+            val (a, b, c) = repository.observeGame(id).first()!!.players.map { it.id }
+            repository.addRound(id, mapOf(a to 0, b to 101, c to 101), a, 1)
+            assertTrue(repository.observeGame(id).first()!!.completed)
+            repository.reenterPlayer(id, b, 1)
+            val resumed = repository.observeGame(id).first()!!
+            assertFalse(resumed.completed)
+            assertEquals(101, resumed.rounds.single().scores[b])
+            assertEquals(1, ScoringEngine.standings(resumed).first { it.player.id == b }.total)
+            assertTrue(runCatching { repository.reenterPlayer(id, c, 1) }.isFailure)
+            repository.reenterPlayer(id, c, 2)
+            val bothReturned = repository.observeGame(id).first()!!
+            assertEquals(listOf(1, 2), bothReturned.reentries.map { it.startingTotal })
+            assertTrue(runCatching { repository.changeRound(bothReturned, 1, null) }.isFailure)
+            repository.addRound(id, mapOf(a to 0, b to 100, c to 10), a, 2)
+            val next = repository.observeGame(id).first()!!
+            assertEquals(2, ScoringEngine.standings(next).first { it.player.id == b }.eliminatedRound)
+            assertEquals(13, ScoringEngine.reentryStartingTotal(next))
+        }
+    }
+
     @Test fun finalPoolRoundCompletesAtomicallyAndReopenAllowsCorrection() = runBlocking {
         withRepository { _,repository ->
             val id=repository.create("Automatic pool",GameFormat.POOL_101,listOf("A","B"),150)
@@ -154,14 +177,14 @@ class GameRepositoryTest {
                 execSQL("INSERT INTO scores VALUES ('r', 'b', 25)")
                 close()
             }
-            val database = Room.databaseBuilder(context, RummyScoreDatabase::class.java, name).addMigrations(MIGRATION_1_2).build()
+            val database = Room.databaseBuilder(context, RummyScoreDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
             try {
                 val game = RoomGameRepository(database).observeGame("legacy").first()!!
                 assertEquals(2, game.players.size)
                 assertEquals(25, ScoringEngine.standings(game).last().total)
                 assertEquals(1, game.rounds.size)
             } finally { database.close() }
-            val reopened = Room.databaseBuilder(context, RummyScoreDatabase::class.java, name).addMigrations(MIGRATION_1_2).build()
+            val reopened = Room.databaseBuilder(context, RummyScoreDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
             try { assertEquals(1, reopened.games().find("legacy")!!.rounds.size) }
             finally { reopened.close() }
         } finally { context.deleteDatabase(name) }

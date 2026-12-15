@@ -2,6 +2,7 @@ package com.rummyscore.app
 
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,6 +26,34 @@ class PremiumGameplayTest {
         return OnlineRoom("PRE234",1,"playing","p1","p1",seats,
             OnlineGame((1..13).map {"0:S:$it"}+if(drawn)listOf("1:H:1")else emptyList(),"1:D:5",5,"1:C:7",76,"p1",if(drawn)"discard" else "draw",null))
     }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun printedJokersShowJesterArtworkInTheHandAndOnTheDiscardPile() {
+        val room = room(count = 2, drawn = false)
+        val game = checkNotNull(room.game)
+        val fixture = room.copy(game = game.copy(hand = game.hand.dropLast(1) + "1:J:0", discardTop = "0:J:0"))
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                MaterialTheme {
+                    ImmersiveRummyTable(OnlineState(room = fixture, connected = true), {}, {}, {}, {}, {}, {}, {})
+                }
+            }
+        }
+        val hand = compose.onNode(hasContentDescription("Joker", substring = true) and
+            hasContentDescription("copy 2", substring = true)).assertIsDisplayed().captureToImage().toPixelMap()
+        val pile = compose.onNodeWithContentDescription(cardLabel("0:J:0")).assertIsDisplayed().captureToImage().toPixelMap()
+        val handColors = (hand.width / 4 until hand.width * 3 / 4).flatMap { x ->
+            (hand.height / 6 until hand.height * 5 / 6).map { y -> hand[x, y] }
+        }
+        val pileColors = (pile.width / 4 until pile.width * 3 / 4).flatMap { x ->
+            (pile.height / 6 until pile.height * 5 / 6).map { y -> pile[x, y] }
+        }
+        assertTrue("The red Joker's costume should be visible in the hand",
+            handColors.count { it.red > 0.45f && it.red > it.green * 1.7f } > handColors.size / 10)
+        assertTrue("The black Joker should show the full jester on the discard pile",
+            pileColors.count { it.red < 0.30f && it.green < 0.30f && it.blue < 0.30f } > pileColors.size / 5)
+    }
+
     @Test fun allCardsStayFullyOnScreenForTwoThroughSixPlayers() {
         for(count in 2..6)for(drawn in listOf(false,true)) {
             val room=room(count,drawn)

@@ -119,16 +119,19 @@ internal fun cardFaceResource(id: String): Int? {
     CardArtwork(face, modifier, description, selected, onClick)
 }
 
-/** The piles need readable indices even when the whole table is scaled down. */
+/** Keep suited pile indices readable at small sizes and use the full face for printed Jokers. */
 @Composable internal fun TableCardFace(id: String, modifier: Modifier) {
+    if (id == "0:J:0" || id == "1:J:0") {
+        RealPlayingCard(id, modifier)
+        return
+    }
     val label = cardLabel(id)
     val suit = label.last()
-    val isJoker = label == "★ Joker"
-    val ink = if (suit == '♥' || suit == '♦' || (isJoker && id.startsWith("1:"))) {
+    val ink = if (suit == '♥' || suit == '♦') {
         Color(0xFFAD1624)
     } else Color(0xFF151923)
     val density = LocalDensity.current
-    val rankSize = with(density) { (if (isJoker) 9.dp else 17.dp).toSp() }
+    val rankSize = with(density) { 17.dp.toSp() }
     val suitSize = with(density) { 22.dp.toSp() }
     Surface(
         modifier.clearAndSetSemantics { contentDescription = label },
@@ -142,9 +145,9 @@ internal fun cardFaceResource(id: String): Int? {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(if (isJoker) "JOKER" else label.dropLast(1), color = ink,
+            Text(label.dropLast(1), color = ink,
                 fontSize = rankSize, lineHeight = rankSize, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            Text(if (isJoker) "★" else suit.toString(), color = ink,
+            Text(suit.toString(), color = ink,
                 fontSize = suitSize, lineHeight = suitSize, maxLines = 1)
         }
     }

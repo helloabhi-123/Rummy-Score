@@ -25,6 +25,28 @@ class GameBackupTest {
         createdAt = 123456789, completed = true, maxScore = 80, customPoolLimit = 101
     )
 
+    @Test fun poolReentrySurvivesBackupAndRestore() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(context, RummyScoreDatabase::class.java).build()
+        try {
+            val game = sample().copy(format = GameFormat.POOL_101, customPoolLimit = null, completed = false,
+                rounds = listOf(
+                    Round(1, mapOf("uuid-a" to 0, "uuid-b" to 30, "uuid-c" to 60), "uuid-a"),
+                    Round(2, mapOf("uuid-a" to 20, "uuid-b" to 0, "uuid-c" to 50), "uuid-b"),
+                    Round(3, mapOf("uuid-a" to 0, "uuid-b" to 5, "uuid-c" to 7), "uuid-a")
+                ), reentries = listOf(PoolReentry("uuid-c", afterRound = 2, startingTotal = 31)))
+            val repository = RoomGameRepository(database)
+            val decoded = GameBackup.decode(GameBackup.encode(game))
+            val restored = repository.observeGame(repository.restoreGame(decoded)).first()!!
+            val returned = restored.players.last().id
+            assertEquals(PoolReentry(returned, 2, 31), restored.reentries.single())
+            val standing = ScoringEngine.standings(restored).single { it.player.id == returned }
+            assertEquals(38, standing.total)
+            assertNull(standing.eliminatedRound)
+        } finally {
+            database.close()
+        }
+    }
+
     @Test fun exportedFileRestoresAnIndependentCopyWithoutChangingOriginal() = runBlocking {
         val database = Room.inMemoryDatabaseBuilder(context, RummyScoreDatabase::class.java).build()
         val file = File.createTempFile("backup-roundtrip-", ".json", context.cacheDir)

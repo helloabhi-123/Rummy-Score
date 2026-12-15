@@ -114,6 +114,35 @@ class GameFlowTest {
         compose.onNodeWithContentDescription("Remove Asha").assertDoesNotExist()
     }
 
+    @Test fun poolReentryShowsThirtyOneAndAddsPlayerToNextRound() {
+        val id = runBlocking {
+            val id = app.games.create("Pool re-entry example", GameFormat.POOL_101, listOf("AAA", "BBB", "CCC"), 80)
+            val (a, b, c) = app.games.observeGame(id).first()!!.players.map { it.id }
+            app.games.addRound(id, mapOf(a to 0, b to 30, c to 60), a, 1)
+            app.games.addRound(id, mapOf(a to 20, b to 0, c to 50), b, 2)
+            id
+        }
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText("Pool re-entry example").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodesWithText("Pool re-entry example").onFirst().performScrollTo().performClick()
+        val reentry = compose.onNode(hasText("Re-entry") and hasClickAction())
+        reentry.performScrollTo().performClick()
+        compose.onNodeWithText("CCC will start round 3 with 31 points", substring = true).assertExists()
+        compose.onNodeWithText("Confirm re-entry").performClick()
+        compose.waitUntil(10000) { runBlocking { app.games.observeGame(id).first()!!.reentries.isNotEmpty() } }
+        val reentryBadge = compose.onNodeWithContentDescription("CCC re-entered after round 2 at 31 points")
+        reentryBadge.performScrollTo().performClick()
+        compose.onNodeWithText("CCC · Re-entry history").assertIsDisplayed()
+        compose.onNodeWithText("Starting score: 31 points").assertIsDisplayed()
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithContentDescription("Switch to player cards").performScrollTo().performClick()
+        reentryBadge.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Add round 3").performScrollTo().performClick()
+        compose.onAllNodesWithText("CCC", substring = false).onFirst().performScrollTo().assertExists()
+        assertEquals(3, compose.onAllNodes(isSelectable()).fetchSemanticsNodes().size)
+    }
+
     @Test fun sampleWorkloadRecordsSaveLatencyMemoryAndScrollFrames() {
         val saveMs = mutableListOf<Double>()
         runBlocking {

@@ -7,13 +7,15 @@ enum class GameFormat(val label: String, val poolLimit: Int?) {
 }
 data class Player(val id: String, val name: String, val color: Int)
 data class Round(val number: Int, val scores: Map<String, Int>, val winnerId: String)
+data class PoolReentry(val playerId: String, val afterRound: Int, val startingTotal: Int)
 data class Game(
     val id: String, val name: String, val format: GameFormat,
     val players: List<Player>, val rounds: List<Round> = emptyList(),
     val createdAt: Long = System.currentTimeMillis(), val completed: Boolean = false,
     val maxScore: Int = 80,
     val customPoolLimit: Int? = null,
-    val rulesVersion: Int = 1
+    val rulesVersion: Int = 1,
+    val reentries: List<PoolReentry> = emptyList()
 ) {
     val poolLimit: Int? get() = customPoolLimit ?: format.poolLimit
 }
@@ -35,39 +37,68 @@ object ScoringEngine {
         game.poolLimit != null && game.rounds.isNotEmpty() &&
             standings(game).count { it.eliminatedRound == null } == 1
 
-    fun standings(game: Game): List<Standing> {
-        val rounds = game.rounds.sortedBy { it.number }
-        return game.players.map { player ->
-        var total = 0
-        var eliminated: Int? = null
-        rounds.forEach { round ->
-            total += round.scores[player.id] ?: 0
-            if (eliminated == null && game.poolLimit?.let { total >= it } == true) eliminated = round.number
-        }
-        Standing(player, total, eliminated)
-    }.sortedWith(compareBy<Standing> { it.eliminatedRound != null }
-        .thenByDescending { it.eliminatedRound ?: Int.MAX_VALUE }.thenBy { it.total })
+    fun standings(game: Game): List<Standing> =
+        replay(game, game.rounds.sortedBy { it.number }, validate = false)
+            .sortedWith(compareBy<Standing> { it.eliminatedRound != null }
+                .thenByDescending { it.eliminatedRound ?: Int.MAX_VALUE }.thenBy { it.total })
 
+    fun reentryStartingTotal(game: Game): Int? {
+        if (game.format != GameFormat.POOL_101) return null
+        val standings = standings(game)
+        val active = standings.filter { it.eliminatedRound == null }
+        if (game.completed && active.size != 1) return null
+        return nextPoolTotal(game, active)
+    }
+
+    private fun nextPoolTotal(game: Game, active: List<Standing>): Int? {
+        val highest = active.maxOfOrNull { it.total } ?: return null
+        return (highest + 1).takeIf { it < requireNotNull(game.poolLimit) }
     }
 
     fun validateHistory(game: Game, rounds: List<Round>) {
-        val totals = game.players.associate { it.id to 0 }.toMutableMap()
-        val eligible = totals.keys.toMutableSet()
+        require(game.reentries.isEmpty() || game.format == GameFormat.POOL_101) {
+            "Re-entry is only available in Pool 101."
+        }
+        val roundNumbers = rounds.map { it.number }.toSet()
+        require(game.reentries.all { it.afterRound in roundNumbers }) {
+            "A saved re-entry depends on this round."
+        }
+        replay(game, rounds, validate = true)
+    }
+
+    private fun replay(game: Game, rounds: List<Round>, validate: Boolean): List<Standing> {
+        val standings = game.players.associate { it.id to Standing(it, 0, null) }.toMutableMap()
+        val reentriesByRound = game.reentries.groupBy { it.afterRound }
         val limit = game.poolLimit
         rounds.forEach { round ->
-            require(eligible.size >= 2 && round.scores.keys == eligible) {
-                "Saved round ${round.number} conflicts with Pool eligibility after this change. Remove conflicting later rounds first."
+            if (validate) {
+                val eligible = standings.values.filter { it.eliminatedRound == null }.map { it.player.id }.toSet()
+                require(eligible.size >= 2 && round.scores.keys == eligible) {
+                    "Saved round ${round.number} conflicts with Pool eligibility after this change. Remove conflicting later rounds first."
+                }
+                require(round.winnerId in eligible && round.scores[round.winnerId] == 0 &&
+                    round.scores.values.all { it in 0..game.maxScore }) {
+                    "Check the winner and scores for round ${round.number}."
+                }
             }
-            require(round.winnerId in eligible && round.scores[round.winnerId] == 0 &&
-                round.scores.values.all { it in 0..game.maxScore }) {
-                "Check the winner and scores for round ${round.number}."
+            round.scores.forEach scoreLoop@{ (id, score) ->
+                val standing = standings[id] ?: return@scoreLoop
+                val total = standing.total + score
+                val eliminated = standing.eliminatedRound ?: round.number.takeIf { limit != null && total >= limit }
+                standings[id] = standing.copy(total = total, eliminatedRound = eliminated)
             }
-            round.scores.forEach { (id, score) ->
-                val total = totals.getValue(id) + score
-                totals[id] = total
-                if (limit != null && total >= limit) eligible.remove(id)
+            reentriesByRound[round.number].orEmpty().forEach { entry ->
+                val standing = standings[entry.playerId]
+                if (validate) {
+                    val active = standings.values.filter { it.eliminatedRound == null }
+                    require(standing?.eliminatedRound != null && entry.startingTotal == nextPoolTotal(game, active)) {
+                        "This change conflicts with a saved re-entry after round ${round.number}."
+                    }
+                }
+                if (standing != null) standings[entry.playerId] = standing.copy(total = entry.startingTotal, eliminatedRound = null)
             }
         }
+        return standings.values.toList()
     }
 
     fun validateRound(game: Game, scores: Map<String, Int>, winnerId: String) {
@@ -89,6 +120,7 @@ interface GameRepository {
     suspend fun addRound(gameId: String, scores: Map<String, Int>, winnerId: String, expectedRoundNumber: Int)
     suspend fun changeRound(game: Game, number: Int, replacement: Round?)
     suspend fun removePlayer(gameId: String, playerId: String)
+    suspend fun reenterPlayer(gameId: String, playerId: String, expectedStartingTotal: Int)
     suspend fun setCompleted(gameId: String, completed: Boolean)
     suspend fun delete(gameId: String)
     suspend fun clear()

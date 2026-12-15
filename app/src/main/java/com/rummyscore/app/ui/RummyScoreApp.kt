@@ -112,6 +112,7 @@ import com.rummyscore.domain.Round
                                 onPlayAgain = { model.create(game.name, game.format, game.players.map { it.name }, game.maxScore, game.customPoolLimit) { id -> nav.navigate("game/$id") { popUpTo("home") } } },
                                 onEditRound = { nav.navigate("edit/${game.id}/$it") },
                                 onDeleteRound = { snapshot, number -> model.changeRound(snapshot, number, null) },
+                                onReenterPlayer = { playerId, startingTotal -> model.reenterPlayer(game.id, playerId, startingTotal) },
                                 export = { ExportGameButton(model, game, state.busy) })
                             else -> Text("This game is no longer available.", Modifier.padding(24.dp))
                         }

@@ -40,6 +40,7 @@ class RummyScoreViewModelTest {
         override suspend fun restoreGame(game: Game) = "copy"
         override suspend fun changeRound(game: Game, number: Int, replacement: Round?) {}
         override suspend fun removePlayer(gameId: String, playerId: String) {}
+        override suspend fun reenterPlayer(gameId: String, playerId: String, expectedStartingTotal: Int) {}
         override suspend fun setCompleted(gameId: String, completed: Boolean) {}
         override suspend fun delete(gameId: String) {}
         override suspend fun clear() {}

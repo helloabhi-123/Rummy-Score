@@ -102,6 +102,8 @@ class RummyScoreViewModel(private val repository: GameRepository, private val se
         state.update { it.copy(error = "Game backup exported.") }
     }
     fun removePlayer(id: String, playerId: String) = perform { repository.removePlayer(id, playerId) }
+    fun reenterPlayer(id: String, playerId: String, startingTotal: Int) =
+        perform { repository.reenterPlayer(id, playerId, startingTotal) }
     fun complete(id: String, completed: Boolean) = perform { repository.setCompleted(id, completed) }
     fun delete(id: String) = perform { repository.delete(id) }
     fun clear() = perform { repository.clear() }

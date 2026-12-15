@@ -5,6 +5,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -18,13 +20,16 @@ import com.rummyscore.app.ui.components.*
 import com.rummyscore.domain.*
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-@Composable fun GameScreen(game: Game, busy: Boolean, onRound: () -> Unit, onComplete: (Boolean) -> Unit, onRemovePlayer: (String) -> Unit = {}, onEditRound: (Int) -> Unit = {}, onDeleteRound: (Game, Int) -> Unit = { _, _ -> }, onDashboard: () -> Unit = {}, onPlayAgain: (() -> Unit)? = null, export: @Composable () -> Unit = {}) {
+@Composable fun GameScreen(game: Game, busy: Boolean, onRound: () -> Unit, onComplete: (Boolean) -> Unit, onRemovePlayer: (String) -> Unit = {}, onEditRound: (Int) -> Unit = {}, onDeleteRound: (Game, Int) -> Unit = { _, _ -> }, onDashboard: () -> Unit = {}, onPlayAgain: (() -> Unit)? = null, onReenterPlayer: (String, Int) -> Unit = { _, _ -> }, export: @Composable () -> Unit = {}) {
     val standings = remember(game) { ScoringEngine.standings(game) }
     val context = LocalContext.current
     var cards by rememberSaveable(game.id) { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var removingId by rememberSaveable(game.id) { mutableStateOf<String?>(null) }
     var deleting by remember(game) { mutableStateOf<Int?>(null) }
+    var reentering by remember(game) { mutableStateOf<Player?>(null) }
+    var reentryHistoryId by rememberSaveable(game.id) { mutableStateOf<String?>(null) }
+    val reentryTotal = remember(game) { ScoringEngine.reentryStartingTotal(game) }
     val canRemove = !game.completed && game.rounds.isEmpty() && game.players.size > 2
     val leaders = remember(game) { ScoringEngine.leaders(game) }
     val resultPreferences=remember(context) { context.getSharedPreferences("completed_results_v1",android.content.Context.MODE_PRIVATE) }
@@ -110,7 +115,13 @@ import com.rummyscore.domain.*
             Panel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PlayerAvatar(standing.player)
-                    Column(Modifier.weight(1f)) { Text(standing.player.name, style = MaterialTheme.typography.titleMedium); Muted(standing.eliminatedRound?.let { "Eliminated in round $it" } ?: "Active player") }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(standing.player.name, style = MaterialTheme.typography.titleMedium)
+                        Muted(standing.eliminatedRound?.let { "Eliminated in round $it" } ?: "Active player")
+                        game.reentries.lastOrNull { it.playerId == standing.player.id }?.let { entry ->
+                            ReentryBadge(standing.player.name, entry) { reentryHistoryId = standing.player.id }
+                        }
+                    }
                     Text(standing.total.toString(), style = MaterialTheme.typography.headlineMedium)
                     if (canRemove) IconButton({ removingId = standing.player.id }, enabled = !busy) {
                         Icon(Icons.Outlined.PersonRemove, "Remove ${standing.player.name}", tint = MaterialTheme.colorScheme.error)
@@ -119,7 +130,26 @@ import com.rummyscore.domain.*
                 if (game.rounds.isNotEmpty()) Text(game.rounds.joinToString("   ·   ") { "R${it.number}: ${it.scores[standing.player.id]?.toString() ?: "—"}" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else Box(Modifier.bringIntoViewRequester(pointTableRequest)) {
-            RummyScoreTable(game, standings, canRemove, busy) { removingId = it }
+            RummyScoreTable(game, standings, canRemove, busy, onReentryHistory = { reentryHistoryId = it }) { removingId = it }
+        }
+        val eliminated = standings.filter { it.eliminatedRound != null }
+        if (game.format == GameFormat.POOL_101 && eliminated.isNotEmpty() && (!game.completed || eligible == 1)) {
+            Panel(Modifier.fillMaxWidth()) {
+                Text("Re-entry", style = MaterialTheme.typography.titleMedium)
+                if (reentryTotal == null) {
+                    Muted("Re-entry is unavailable because the starting score would reach the 101-point limit.")
+                } else {
+                    eliminated.forEach { standing ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(standing.player.name)
+                                Muted("Returns at $reentryTotal points")
+                            }
+                            OutlinedButton({ reentering = standing.player }, enabled = !busy) { Text("Re-entry") }
+                        }
+                    }
+                }
+            }
         }
         if (!game.completed && game.rounds.isNotEmpty()) {
             var expanded by remember { mutableStateOf(false) }
@@ -145,6 +175,26 @@ import com.rummyscore.domain.*
             Icon(if (game.completed) Icons.Outlined.Refresh else Icons.Outlined.CheckCircle, null); Spacer(Modifier.width(8.dp)); Text(if (game.completed) "Reopen game" else "Finish game")
         }
         Muted("Round winner = 0 · Maximum ${game.maxScore} points per round${game.poolLimit?.let { " · Pool limit $it" } ?: ""}")
+    }
+    game.players.firstOrNull { it.id == reentryHistoryId }?.let { player ->
+        val history = remember(game.reentries, player.id) {
+            game.reentries.filter { it.playerId == player.id }.asReversed()
+        }
+        AlertDialog(
+            onDismissRequest = { reentryHistoryId = null },
+            title = { Text("${player.name} · Re-entry history") },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(history) { entry ->
+                        Column {
+                            Text("Returned after round ${entry.afterRound}", style = MaterialTheme.typography.titleSmall)
+                            Muted("Starting score: ${entry.startingTotal} points")
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ reentryHistoryId = null }) { Text("Done") } }
+        )
     }
     if(game.completed && showResult) GameResultsDialog(
         if(leaders.size==1)"Congratulations! ${leaders.single().player.name} Wins!" else "Tied result",
@@ -174,6 +224,19 @@ import com.rummyscore.domain.*
         ConfirmationDialog("Delete round $number?", "Later rounds will be renumbered. If this changes who could play a later round, the deletion will be blocked.", "Delete round", { deleting = null }) {
             deleting = null
             if (!busy) onDeleteRound(game, number)
+        }
+    }
+    val returning = reentering
+    if (returning != null && reentryTotal != null) {
+        val nextRound = game.rounds.size + 1
+        ConfirmationDialog(
+            "Re-enter ${returning.name}?",
+            "${returning.name} will start round $nextRound with $reentryTotal points, one above the highest active score.",
+            "Confirm re-entry",
+            { reentering = null }
+        ) {
+            reentering = null
+            if (!busy) onReenterPlayer(returning.id, reentryTotal)
         }
     }
     if (confirm) ConfirmationDialog(if (game.completed) "Reopen this game?" else "Finish this game?", if (game.completed) if (eligible >= 2) "You can correct saved rounds or enter additional rounds." else "You can correct saved rounds. New rounds require at least two eligible players." else if (leaders.size == 1) "Confirm ${leaders.single().player.name} as the winner and save the final standings." else "Confirm the tie between ${leaders.joinToString { it.player.name }} and save the final standings.", if (game.completed) "Reopen" else "Finish game", { confirm = false }) {

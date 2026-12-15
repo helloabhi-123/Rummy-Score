@@ -10,7 +10,10 @@ import java.util.UUID
 private fun StoredGame.toDomain() = Game(game.id, game.name, GameFormat.valueOf(game.format),
     players.sortedBy { it.position }.map { Player(it.id, it.name, it.color) },
     rounds.sortedBy { it.round.number }.map { Round(it.round.number, it.scores.associate { score -> score.playerId to score.points }, it.round.winnerId) },
-    game.createdAt, game.completed, game.maxScore, game.customPoolLimit, game.rulesVersion)
+    game.createdAt, game.completed, game.maxScore, game.customPoolLimit, game.rulesVersion,
+    rounds.sortedBy { it.round.number }.flatMap { stored ->
+        stored.reentries.sortedBy { it.position }.map { PoolReentry(it.playerId, stored.round.number, it.startingTotal) }
+    })
 
 class RoomGameRepository(private val db: RummyScoreDatabase) : GameRepository {
     private val dao = db.games()
@@ -42,6 +45,7 @@ class RoomGameRepository(private val db: RummyScoreDatabase) : GameRepository {
         ScoringEngine.validateHistory(game, game.rounds)
         val id = UUID.randomUUID().toString()
         val playerIds = players.associate { it.id to UUID.randomUUID().toString() }
+        val reentriesByRound = game.reentries.groupBy { it.afterRound }
         db.withTransaction {
             dao.insertGame(GameEntity(id, name.trim(), format.name, game.createdAt, game.completed, maxScore, game.customPoolLimit, game.rulesVersion))
             dao.insertPlayers(players.mapIndexed { index, player ->
@@ -51,9 +55,30 @@ class RoomGameRepository(private val db: RummyScoreDatabase) : GameRepository {
                 val roundId = UUID.randomUUID().toString()
                 dao.insertRound(RoundEntity(roundId, id, round.number, playerIds.getValue(round.winnerId)))
                 dao.insertScores(round.scores.map { (playerId, points) -> ScoreEntity(roundId, playerIds.getValue(playerId), points) })
+                reentriesByRound[round.number]?.let { entries ->
+                    dao.insertReentries(entries.mapIndexed { index, entry ->
+                        PoolReentryEntity(roundId, index, playerIds.getValue(entry.playerId), entry.startingTotal)
+                    })
+                }
             }
         }
         return id
+    }
+    override suspend fun reenterPlayer(gameId: String, playerId: String, expectedStartingTotal: Int) {
+        db.withTransaction {
+            val stored = requireNotNull(dao.find(gameId)) { "Game not found." }
+            val game = stored.toDomain()
+            require(ScoringEngine.standings(game).any { it.player.id == playerId && it.eliminatedRound != null }) {
+                "Only an eliminated player can re-enter."
+            }
+            val startingTotal = requireNotNull(ScoringEngine.reentryStartingTotal(game)) {
+                "Re-entry is unavailable for these standings."
+            }
+            require(startingTotal == expectedStartingTotal) { "The re-entry score changed. Review it before trying again." }
+            val round = stored.rounds.maxBy { it.round.number }
+            dao.insertReentries(listOf(PoolReentryEntity(round.round.id, round.reentries.size, playerId, startingTotal)))
+            if (game.completed) dao.setCompleted(gameId, false)
+        }
     }
     override suspend fun addRound(gameId: String, scores: Map<String, Int>, winnerId: String, expectedRoundNumber: Int) {
         db.withTransaction {
@@ -87,7 +112,7 @@ class RoomGameRepository(private val db: RummyScoreDatabase) : GameRepository {
                 dao.deleteScores(target.id)
                 dao.insertScores(replacement.scores.map { (playerId, points) -> ScoreEntity(target.id, playerId, points) })
             }
-            val updated = current.copy(rounds = proposed.mapIndexed { index, round -> round.copy(number = index + 1) })
+            val updated = current.copy(rounds = proposed)
             if (ScoringEngine.automaticallyComplete(updated)) dao.setCompleted(game.id, true)
         }
     }
