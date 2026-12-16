@@ -82,6 +82,54 @@ class PremiumGameplayTest {
             }
         }
     }
+
+    @Test fun wildEightsExplainInvalidGroupAndAllowDeclarationAfterRegrouping() {
+        val kings = listOf("0:C:13", "0:D:13", "0:S:13", "0:H:13")
+        val hearts = listOf("0:H:5", "0:H:6", "0:H:7")
+        val clubs = listOf("0:C:6", "0:C:7", "0:J:0")
+        val wildGroup = listOf("0:S:8", "1:S:8", "0:C:9")
+        val discard = "0:S:1"
+        val room = room(count = 2)
+        val game = checkNotNull(room.game).copy(
+            hand = kings + hearts + clubs + wildGroup + discard,
+            indicator = "0:C:8",
+            wildRank = 8
+        )
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                MaterialTheme {
+                    ImmersiveRummyTable(OnlineState(room = room.copy(game = game), connected = true),
+                        {}, {}, {}, {}, {}, {}, {}, practice = true)
+                }
+            }
+        }
+
+        fun select(cards: List<String>, group: String) {
+            cards.forEach { card ->
+                val deckCopy = card.substringBefore(':').toInt() + 1
+                compose.onNodeWithContentDescription("${cardLabel(card)}, $group, copy $deckCopy").performClick()
+            }
+        }
+        for (cards in listOf(kings, hearts, clubs, wildGroup)) {
+            select(cards, "Ungrouped")
+            compose.onNodeWithText("Group (${cards.size})").performClick()
+        }
+        compose.onNodeWithText("G4 · Need 2 non-jokers").assertIsDisplayed()
+        select(listOf(discard), "Ungrouped")
+        compose.onNodeWithText("Penalty 9 / 80", substring = true).assertIsDisplayed()
+
+        select(listOf(discard), "Ungrouped")
+        select(clubs, "Group 3")
+        select(wildGroup, "Group 4")
+        compose.onNodeWithText("Group (6)").performClick()
+        compose.onNodeWithText("G3 · Impure sequence").assertIsDisplayed()
+        compose.onNodeWithText("G4 · Need 2 non-jokers").assertDoesNotExist()
+        select(listOf(discard), "Ungrouped")
+        compose.onNodeWithText("Penalty 0 / 80", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Show hand").assertIsEnabled().performClick()
+        compose.onNodeWithText("Declare", substring = false).assertIsDisplayed()
+    }
+
     @Test fun settingsPersistAndScoreSheetShowsActualCompletedPoints() {
         val room=room(2).let {r->r.copy(code="SET234",phase="finished",players=r.players.mapIndexed {i,p->p.copy(penalty=if(i==0)0 else 47)},game=r.game!!.copy(winnerId="p1"))}
         compose.runOnUiThread {compose.activity.setContent {MaterialTheme {

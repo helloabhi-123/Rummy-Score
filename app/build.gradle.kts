@@ -29,8 +29,8 @@ android {
         applicationId = "com.rummyscore.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.3.0-preview.7"
+        versionCode = 15
+        versionName = "1.3.0-preview.8"
         val onlineServer = providers.gradleProperty("rummyServerUrl").orElse("").get()
         require(onlineServer.isEmpty() || URI(onlineServer).let { it.scheme == "https" && it.host != null && it.userInfo == null && it.query == null && it.fragment == null && it.path in listOf("", "/") }) { "rummyServerUrl must be a trusted HTTPS server origin" }
         buildConfigField("String", "ONLINE_SERVER_URL", "\"${onlineServer.replace("\\", "\\\\").replace("\"", "\\\"")}\"")

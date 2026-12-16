@@ -2,7 +2,7 @@
 
 Native Android Rummy scoreboard with a green-and-gold Compose design, local Room storage and light/dark/system themes.
 
-The current gameplay Preview is **1.3.0-preview.7** (versionCode 14). Use
+The current gameplay Preview is **1.3.0-preview.8** (versionCode 15). Use
 **Change game** from the practice table to return to practice, play with friends, or
 open the scorekeeper. Practice results adapt to portrait and landscape. The center
 cards have larger ranks and suits for easier reading. Drag cards

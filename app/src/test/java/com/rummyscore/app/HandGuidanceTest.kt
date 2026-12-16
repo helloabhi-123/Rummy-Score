@@ -27,4 +27,23 @@ class HandGuidanceTest {
             run.associateWith { 1 } + set.associateWith { 2 } + allSets.associateWith { 3 } +
             other.associateWith { 4 }, null, 12))
     }
+
+    @Test fun explainsWildEightsAndRecognizesTheCorrectedHand() {
+        val wildRank = 8
+        val kings = listOf("0:C:13", "0:D:13", "0:S:13", "0:H:13")
+        val hearts = listOf("0:H:5", "0:H:6", "0:H:7")
+        val clubs = listOf("0:C:6", "0:C:7", "0:J:0")
+        val invalid = listOf("0:S:8", "1:S:8", "0:C:9")
+        val discard = "0:S:1"
+        val hand = kings + hearts + clubs + invalid + discard
+
+        val invalidKind = groupKind(invalid, wildRank)
+        assertEquals(GroupKind.INCOMPLETE, invalidKind)
+        assertEquals("Need 2 non-jokers", groupValidationLabel(invalid, invalidKind, wildRank))
+
+        val combined = clubs + invalid
+        val assignments = kings.associateWith { 1 } + hearts.associateWith { 2 } + combined.associateWith { 3 }
+        assertEquals(GroupKind.SEQUENCE, groupKind(combined, wildRank))
+        assertTrue(handGuidance(hand, assignments, discard, wildRank).startsWith("Valid arrangement"))
+    }
 }
